@@ -1,0 +1,37 @@
+name: Build LastWave IPA
+on:
+  push:
+  workflow_dispatch:
+jobs:
+  build:
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Install XcodeGen
+        run: brew install xcodegen
+      - name: Generate Xcode project
+        run: xcodegen generate
+      - name: Build LastWave (unsigned, arm64)
+        run: |
+          set -o pipefail
+          xcodebuild \
+            -project LastWave.xcodeproj \
+            -scheme LastWave \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            build | tee build.log | grep -E "error:|warning: |BUILD" || true
+          test -d build/Build/Products/Release-iphoneos/LastWave.app
+      - name: Package LastWave.ipa
+        run: |
+          rm -rf Payload
+          mkdir Payload
+          cp -R build/Build/Products/Release-iphoneos/LastWave.app Payload/
+          zip -qry LastWave-v5.3.0-iOS.ipa Payload
+          ls -lh LastWave-v5.3.0-iOS.ipa
